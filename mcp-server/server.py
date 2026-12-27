@@ -23,8 +23,8 @@ BACKEND_URL = os.getenv(
     "http://127.0.0.1:8000"
 ).rstrip("/")
 
-MCP_HOST = os.getenv("MCP_HOST", "127.0.0.1")
-MCP_PORT = int(os.getenv("MCP_PORT", "8001"))
+MCP_HOST = os.getenv("MCP_HOST", "0.0.0.0")
+MCP_PORT = int(os.getenv("PORT", os.getenv("MCP_PORT", "8001")))
 
 user_token = ContextVar("user_token", default=None)
 
