@@ -9,6 +9,7 @@ import httpx
 import uvicorn
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 from starlette.responses import JSONResponse
 
 
@@ -25,6 +26,10 @@ BACKEND_URL = os.getenv(
 
 MCP_HOST = os.getenv("MCP_HOST", "0.0.0.0")
 MCP_PORT = int(os.getenv("PORT", os.getenv("MCP_PORT", "8001")))
+
+MCP_ALLOWED_HOSTS = [
+    "twiggy-genie-mcp-kveg.onrender.com"
+]
 
 user_token = ContextVar("user_token", default=None)
 
@@ -146,18 +151,13 @@ async def search_restaurants(
     rating, restaurant price category and delivery ETA.
 
     dish_name searches for a particular menu item.
-
     spicy_only returns dishes with spice_level >= 3.
-
     max_price_band is a restaurant price category.
     max_dish_price is the maximum individual dish price in INR.
-
     Closed restaurants and profile-incompatible dishes
     are excluded from the results.
     """
 
-    # Treat generic spice descriptions as filters,
-    # not literal dish names.
     if dish_name:
         spice_pattern = (
             r"\b(spicy|spicier|hot|extra\s+spicy)\b"
@@ -178,8 +178,6 @@ async def search_restaurants(
             if not dish_name:
                 dish_name = None
 
-    # Remove dietary descriptors from the search phrase.
-    # Dietary restrictions are enforced separately by veg_only/jain_only.
     if dish_name:
         dish_name = re.sub(
             r"\b(?:non[- ]?vegetarian|non[- ]?veg|vegetarian|veg)\b",
@@ -213,14 +211,12 @@ async def search_restaurants(
 
     restaurants = result.get("restaurants", [])
 
-    # Always exclude closed restaurants.
     restaurants = [
         restaurant
         for restaurant in restaurants
         if restaurant.get("is_open") is True
     ]
 
-    # Return open restaurants directly when no menu filtering is needed.
     if (
         not dish_name
         and not spicy_only
@@ -242,7 +238,6 @@ async def search_restaurants(
             "message": "No open restaurants matched the supplied filters."
         }
 
-    # Match all meaningful words in the requested dish name.
     search_words = [
         word.lower()
         for word in dish_name.split()
@@ -266,25 +261,21 @@ async def search_restaurants(
 
                     dish_words = dish["name"].lower()
 
-                    # Apply dish-name matching.
                     if search_words and not all(
                         word in dish_words
                         for word in search_words
                     ):
                         continue
 
-                    # Apply maximum dish price.
                     if max_dish_price is not None:
                         if float(dish["price"]) > max_dish_price:
                             continue
 
-                    # Spice level 3 or higher is considered spicy.
                     if spicy_only and (
                         dish.get("spice_level") or 0
                     ) < 3:
                         continue
 
-                    # Preserve backend diet and allergen compatibility.
                     if not dish.get(
                         "compatible_with_profile", False
                     ):
@@ -316,7 +307,11 @@ async def search_restaurants(
                     "matching_dishes": matching_dishes[:5],
                 }
 
-            except Exception:
+            except Exception as exc:
+                print(
+                    f"Menu search failed for restaurant "
+                    f"{restaurant.get('id')}: {exc}"
+                )
                 return None
 
     matches = await asyncio.gather(
@@ -367,8 +362,7 @@ async def add_to_cart(
     dish_id: str,
     quantity: int = 1
 ) -> dict:
-    """Add a compatible dish to the authenticated user's cart.
-    Quantity must be between 1 and 20."""
+    """Add a compatible dish to the authenticated user's cart."""
 
     if quantity < 1 or quantity > 20:
         raise ValueError("Quantity must be between 1 and 20")
@@ -478,18 +472,28 @@ async def cancel_order(order_id: int) -> dict:
 
 
 # --------------------------------------------------
-# Start MCP server
+# Start MCP server with Render host validation
 # --------------------------------------------------
 
 app = BearerAuthMiddleware(
-    mcp.streamable_http_app()
+    mcp.streamable_http_app(
+        transport_security=TransportSecuritySettings(
+            allowed_hosts=MCP_ALLOWED_HOSTS
+        )
+    )
 )
 
 
+# --------------------------------------------------
+# Run server
+# --------------------------------------------------
+
 if __name__ == "__main__":
+
     print("Starting Twiggy Genie MCP Server...")
     print(f"MCP endpoint: http://{MCP_HOST}:{MCP_PORT}/mcp")
     print(f"Backend API: {BACKEND_URL}")
+    print(f"Allowed MCP hosts: {MCP_ALLOWED_HOSTS}")
 
     uvicorn.run(
         app,
