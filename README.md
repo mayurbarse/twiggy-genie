@@ -2,16 +2,48 @@
 
 Twiggy Genie is an AI-powered food ordering platform that allows users to discover restaurants, browse menus, manage carts, preview orders, place orders, and track deliveries through a natural-language AI assistant.
 
-The project combines a FastAPI commerce backend, an authenticated remote MCP server, and a React-based Genie chat interface.
+The project combines a FastAPI commerce backend, an authenticated remote MCP server, and a React-based Genie chat interface. The same MCP tools power both the web-based AI agent and external MCP-compatible clients.
+
+## Live Demo
+
+- **Frontend:** https://twiggy-genie-one-coral.vercel.app/
+- **Backend API:** https://twiggy-genie-lkqy.onrender.com
+- **Remote MCP Endpoint:** https://twiggy-genie-mcp-kveg.onrender.com/mcp
+- **GitHub Repository:** https://github.com/mayurbarse/twiggy-genie
+
+The frontend is deployed on Vercel, while the backend and MCP server are deployed on Render.
 
 ## Architecture
 
 - **Backend:** FastAPI, SQLAlchemy, SQLite, JWT authentication.
-- **MCP Server:** Python MCP SDK with Streamable HTTP transport.
+- **MCP Server:** Python MCP SDK with authenticated Streamable HTTP transport.
 - **AI Agent:** Groq API with function/tool calling.
 - **Frontend:** React, Vite, Axios, Lucide React.
 - **Database:** SQLite.
 - **Dataset:** 120 restaurants, 3,000 dishes, and 40 sample intents.
+
+### System Architecture
+
+```text
+                 User
+                   |
+          React Genie Frontend
+                   |
+             FastAPI Backend
+                   |
+          Groq-powered AI Agent
+                   |
+          Authenticated MCP Client
+                   |
+          Remote MCP Server
+             (8 MCP Tools)
+                   |
+             FastAPI APIs
+                   |
+              SQLite DB
+```
+
+The Genie agent uses the same authenticated MCP tools exposed to external MCP clients. The MCP server forwards requests to the commerce backend while preserving the authenticated user's identity.
 
 ## Project Structure
 
@@ -35,26 +67,29 @@ twiggy-genie/
 │   └── evaluation_progress.json
 ├── tests/
 ├── .gitignore
-└── README.md
+├── README.md
+└── ARCHITECTURE.md
 ```
 
 ## Core Features
 
-### Authentication and User Isolation
+### 1. Authentication and User Isolation
 
 - User signup and login using JWT authentication.
 - Evaluation token endpoint for creating isolated test users.
 - User profiles include city, delivery address, dietary preferences, allergens, and default budget.
 - Carts and orders are associated with authenticated users.
+- MCP requests require bearer-token authentication.
 
-### Restaurant and Menu Discovery
+### 2. Restaurant and Menu Discovery
 
 - Search restaurants by city and cuisine.
 - Filter by rating, price, dietary preference, and estimated delivery time.
 - Browse restaurant menus.
 - Search for specific dishes.
+- Support for vegetarian and other dietary preferences.
 
-### Commerce and Order Management
+### 3. Commerce and Order Management
 
 - Add and remove cart items.
 - View cart contents.
@@ -66,44 +101,63 @@ twiggy-genie/
 
   `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`
 
-### AI Genie
+### 4. AI Genie
 
 - Natural-language food ordering.
 - Multi-turn conversation support.
 - MCP tool calling.
-- Visible tool execution trace in the frontend.
+- Tool execution information displayed in the frontend.
 - Cart information displayed alongside the chat.
 - Requests clarification when required.
-- Requires explicit user approval before placing orders.
+- Shows an order preview and requires explicit user approval before placing orders.
 
-### Security and Guardrails
+### 5. Security and Guardrails
 
 - Authentication on MCP requests.
 - Per-user data isolation.
 - Backend-enforced dietary and allergen restrictions.
 - Additional confirmation for orders above ₹2,000.
 - Confirmation IDs validated for ownership, expiry, cart state, and reuse.
-- Restaurant descriptions and dataset content treated as untrusted data, not system instructions.
+- Restaurant descriptions and dataset content treated as untrusted data rather than system instructions.
 
-## MCP Tools
+## MCP Server
 
 The remote MCP server exposes eight authenticated tools:
 
-1. `search_restaurants`
-2. `get_menu`
-3. `add_to_cart`
-4. `view_cart`
-5. `preview_order`
-6. `place_order`
-7. `track_order`
-8. `cancel_order`
+| Tool | Purpose |
+|---|---|
+| `search_restaurants` | Search restaurants using available filters |
+| `get_menu` | Retrieve restaurant menus |
+| `add_to_cart` | Add dishes to the user's cart |
+| `view_cart` | Retrieve current cart contents |
+| `preview_order` | Generate an order preview and confirmation ID |
+| `place_order` | Place an order using a valid confirmation ID |
+| `track_order` | Retrieve order status |
+| `cancel_order` | Cancel an eligible order |
 
-**MCP endpoint (local development):**
+**Remote MCP endpoint:**
+
+`https://twiggy-genie-mcp-kveg.onrender.com/mcp`
+
+**Local development endpoint:**
 
 `http://127.0.0.1:8001/mcp`
 
-- Transport: Streamable HTTP
-- Authentication: Bearer token
+- Transport: Streamable HTTP.
+- Authentication: Bearer token.
+- Each authenticated request is associated with its user's identity.
+
+### MCP Authentication
+
+Obtain an evaluation token using the `/api/eval/token` endpoint described below.
+
+Use the returned JWT as the bearer token when connecting to the MCP server:
+
+```text
+Authorization: Bearer <JWT_TOKEN>
+```
+
+The MCP server uses this token to authenticate requests and forward them to the backend.
 
 ## Dataset
 
@@ -135,7 +189,7 @@ GROQ_MODEL=openai/gpt-oss-120b
 
 Do not commit `.env`, API keys, JWT tokens, or other secrets.
 
-## Running the Project
+## Running the Project Locally
 
 After completing dependency installation, start the three services in separate terminals.
 
@@ -171,11 +225,13 @@ Frontend: http://localhost:5173
 
 ## Evaluation Token API
 
+The evaluation token endpoint creates a fresh user with the supplied dietary and location profile.
+
 **Endpoint:**
 
 `POST /api/eval/token`
 
-Example request:
+**Request body:**
 
 ```json
 {
@@ -186,7 +242,33 @@ Example request:
 }
 ```
 
-Example response:
+Supported diet values:
+
+- `veg`
+- `jain`
+- `eggetarian`
+- `nonveg`
+
+**Example PowerShell request:**
+
+```powershell
+$body = @{
+    diet = "veg"
+    allergens = @("peanuts")
+    city = "Mumbai"
+    budget = 500
+} | ConvertTo-Json
+
+$response = Invoke-RestMethod `
+    -Uri "https://twiggy-genie-lkqy.onrender.com/api/eval/token" `
+    -Method Post `
+    -ContentType "application/json" `
+    -Body $body
+
+$token = $response.token
+```
+
+**Example response:**
 
 ```json
 {
@@ -194,7 +276,9 @@ Example response:
 }
 ```
 
-The returned token authenticates the user for backend and MCP operations. Each evaluation token creates a separate user profile.
+Each successful evaluation-token request creates a separate user profile. The returned token can be used for authenticated backend and MCP operations.
+
+Keep the token private and do not commit it to the repository.
 
 ## API Endpoints
 
@@ -223,7 +307,7 @@ The evaluation runner is:
 
 `evaluations/evaluate.py`
 
-Run from the project root:
+Run it from the project root:
 
 ```powershell
 python evaluations\evaluate.py
@@ -242,27 +326,38 @@ Generated reports:
 | Result | Count |
 |---|---:|
 | Total sample intents | 40 |
+| Evaluated | 34 |
 | Passed | 31 |
 | Failed | 3 |
 | Not evaluated | 6 |
-| Definitively evaluated | 34 |
 
-**Success rate among definitively evaluated intents: 91.18%.**
+**Success rate among evaluated intents: 91.18%.**
 
-The six unevaluated intents lacked sufficient required evidence and are not counted as successful. Failed and unevaluated cases remain separately identified in the reports.
+The success rate is calculated using the 34 definitively evaluated intents. The six unevaluated intents are not counted as successful.
 
-The evaluation measures intent success, failures, tool calls, and response latency. API cost is reported as unavailable when usage information cannot be retrieved.
+Failed and unevaluated cases remain separately identified in the generated reports.
+
+The evaluation measures task success, constraint violations, tool calls, and response latency. API cost is reported as unavailable when usage information cannot be retrieved.
+
+### Evaluation Limitations
+
+- Three evaluated intents failed.
+- Six intents were not evaluated because sufficient evidence was unavailable.
+- The evaluation results do not guarantee that every adversarial or hidden test scenario will pass.
+- Results may vary depending on AI provider availability and response behavior.
 
 ## Verification
 
 The following validation checks were performed:
+
+### Backend
 
 ```powershell
 python -m compileall -q .\backend .\mcp-server
 python -m pytest .\backend -q
 ```
 
-Frontend validation:
+### Frontend
 
 ```powershell
 cd frontend
@@ -277,16 +372,23 @@ npm run lint
 - Frontend production build: Passed.
 - ESLint: 0 errors and 1 non-blocking React Hook dependency warning.
 
-The main ordering workflow was also manually tested:
+### Manual Testing
 
-- Vegetarian dish discovery.
+The main ordering workflow was manually tested:
+
+- Vegetarian restaurant and dish discovery.
 - Dish price and budget filtering.
 - Adding an item to the cart.
+- Viewing cart contents.
 - Generating an order preview.
-- Explicit approval protection.
-- Confirmation-token ownership, expiry, and reuse checks.
+- Delivery-address clarification.
+- Explicit approval protection before order placement.
 
 No real order was placed during manual verification.
+
+The project also includes checks for confirmation ownership, expiry, cart state, and reuse in its implementation; these should be distinguished from independently verified test cases.
+
+### Dataset Validation
 
 Verified dataset counts:
 
@@ -296,18 +398,27 @@ Verified dataset counts:
 - No invalid restaurant references.
 - No invalid dish references.
 
-## Current Limitations
+## Deployment Notes and Limitations
 
-- AI responses depend on Groq API availability and request quotas.
-- Evaluation results can be affected by AI provider availability.
-- SQLite is currently used for local development.
+- The frontend is deployed on Vercel.
+- The backend and remote MCP server are deployed on Render.
+- Render free-tier services may spin down after inactivity, causing initial requests to take longer.
+- SQLite is used for the current implementation. Free-tier deployment storage should not be treated as persistent production storage.
 - Order delivery progression is simulated rather than connected to a real delivery service.
-- Production deployment requires secure environment variables, HTTPS, and production database configuration.
+- AI responses depend on Groq API availability and request quotas.
+- A production-grade deployment would require persistent database infrastructure, secure environment configuration, monitoring, and appropriate backup policies.
 
 ## Future Improvements
 
-- Production deployment.
-- Persistent database deployment.
-- Real-time order updates.
+- Persistent database deployment using PostgreSQL.
 - Improved evaluation coverage and performance.
+- Stronger automated adversarial testing.
+- Real-time order updates using SSE or WebSockets.
+- Preference memory based on past orders.
 - Voice and Hinglish ordering support.
+- Group ordering and shared carts.
+- Improved production monitoring and reliability.
+
+## License
+
+This project was developed as an engineering assignment demonstrating commerce APIs, authenticated MCP integrations, AI-assisted ordering, and backend-enforced safety controls.
