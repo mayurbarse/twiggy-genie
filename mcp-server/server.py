@@ -33,7 +33,13 @@ MCP_ALLOWED_HOSTS = [
 
 user_token = ContextVar("user_token", default=None)
 
-mcp = FastMCP("Twiggy Genie")
+# IMPORTANT: Configure transport security in FastMCP constructor.
+mcp = FastMCP(
+    "Twiggy Genie",
+    transport_security=TransportSecuritySettings(
+        allowed_hosts=MCP_ALLOWED_HOSTS
+    )
+)
 
 
 # --------------------------------------------------
@@ -185,6 +191,7 @@ async def search_restaurants(
             dish_name,
             flags=re.IGNORECASE
         )
+
         dish_name = " ".join(dish_name.split()).strip() or None
 
     params = {
@@ -400,13 +407,7 @@ async def preview_order(
     delivery_address: str | None = None,
     high_value_confirmed: bool = False
 ) -> dict:
-    """
-    Preview cart items, delivery fee and final total.
-
-    For orders above INR 2000, high_value_confirmed must remain
-    false until the user explicitly agrees to the additional
-    high-value confirmation.
-    """
+    """Preview cart items, delivery fee and final total."""
 
     return await backend_request(
         "POST",
@@ -424,12 +425,8 @@ async def preview_order(
 
 @mcp.tool()
 async def place_order(confirmation_id: str) -> dict:
-    """
-    Place an order using a valid, unused and unexpired
-    confirmation ID returned by preview_order.
-
-    Never call without the user's explicit approval.
-    """
+    """Place an order using a valid, unused and unexpired confirmation ID.
+    Never call without the user's explicit approval."""
 
     if not confirmation_id or not confirmation_id.strip():
         raise ValueError("Confirmation ID is required")
@@ -472,15 +469,11 @@ async def cancel_order(order_id: int) -> dict:
 
 
 # --------------------------------------------------
-# Start MCP server with Render host validation
+# Start MCP server
 # --------------------------------------------------
 
 app = BearerAuthMiddleware(
-    mcp.streamable_http_app(
-        transport_security=TransportSecuritySettings(
-            allowed_hosts=MCP_ALLOWED_HOSTS
-        )
-    )
+    mcp.streamable_http_app()
 )
 
 
