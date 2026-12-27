@@ -12,3 +12,5 @@ python-dotenv
 mcp
 httpx
 pytest
+
+groq

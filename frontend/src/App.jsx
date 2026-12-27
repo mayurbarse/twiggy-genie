@@ -7,7 +7,9 @@ import {
 } from 'lucide-react'
 import './App.css'
 
-const api = axios.create({ baseURL: '' })
+const api = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE_URL || '',
+})
 
 export default function App() {
   const [token, setToken] = useState('')
