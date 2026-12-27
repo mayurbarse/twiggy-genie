@@ -6,11 +6,10 @@ pydantic
 pydantic-settings
 python-jose[cryptography]
 pwdlib[argon2]
+
 python-multipart
 email-validator
 python-dotenv
-mcp
+mcp<2
 httpx
 pytest
-
-groq
