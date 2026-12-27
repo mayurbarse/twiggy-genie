@@ -14,7 +14,7 @@ const api = axios.create({
 export default function App() {
   const [token, setToken] = useState('')
   const [diet, setDiet] = useState('veg')
-  const [city, setCity] = useState('Nagpur')
+  const [city, setCity] = useState('Mumbai')
   const [budget, setBudget] = useState(500)
   const [allergens, setAllergens] = useState('')
   const [messages, setMessages] = useState([
@@ -268,7 +268,7 @@ export default function App() {
             <input
               value={input}
               onChange={e => setInput(e.target.value)}
-              placeholder="Try: Find vegetarian pizza in Nagpur under ₹300..."
+              placeholder="Try: Find vegetarian pizza in Mumbai under ₹300..."
               disabled={loading || !token}
             />
             <button type="submit" disabled={loading || !input.trim() || !token}>
